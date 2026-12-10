@@ -14,12 +14,11 @@
 ## 📸 App Preview
 
 <p align="center">
-  <img src="seele_asset/iPhone-14-PRO-localhost%20(1).png" width="200" style="border-radius: 12px;" />
+  <img src="seele_asset/preview-1.png" width="200" alt="Seele app preview 1" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="seele_asset/iPhone-14-PRO-localhost%20(2).png" width="200" style="border-radius: 12px;" />
+  <img src="seele_asset/preview-2.png" width="200" alt="Seele app preview 2" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="seele_asset/iPhone-14-PRO-localhost%20(3).png" width="200" style="border-radius: 12px;" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="seele_asset/preview-3.png" width="200" alt="Seele app preview 3" />
 </p>
 
 
