@@ -1,4 +1,5 @@
-name: Build & Release
+
+name: Seele • Build & Release
 
 on:
   push:
@@ -8,103 +9,179 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build_android:
-    name: Build Android APK
+  # ─────────────────────────────────────
+  # ANDROID
+  # ─────────────────────────────────────
+  android:
+    name: Android APK
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: zulu
           java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          flutter-version: '3.50.0'
-      - run: flutter pub get
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
 
-  build_windows:
-    name: Build Windows EXE
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
           flutter-version: '3.50.0'
-      - run: flutter pub get
-      - run: flutter build windows --release
-      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath seele-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-exe
-          path: seele-windows.zip
+          cache: true
 
-  build_ios:
-    name: Build iOS (Unsigned)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          flutter-version: '3.50.0'
-      - run: flutter pub get
-      - run: flutter create . --platforms=ios
-      - run: flutter pub run flutter_launcher_icons
-      
-      # Memaksa ikon menggunakan file PNG yang sudah kamu siapkan
-      - name: Force iOS Icon
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build release APK
         run: |
-          cp assets/images/seele_icon_app.png ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png
-          
-      - run: flutter build ios --release --no-codesign
-      - name: Package to IPA
+          VERSION="${GITHUB_REF_NAME#v}"
+          flutter build apk --release \
+            --build-name="$VERSION" \
+            --build-number="${GITHUB_RUN_NUMBER}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Seele-Android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  # ─────────────────────────────────────
+  # WINDOWS
+  # ─────────────────────────────────────
+  windows:
+    name: Windows Application
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build Windows
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          flutter build windows --release \
+            --build-name="$VERSION" \
+            --build-number="${GITHUB_RUN_NUMBER}"
+
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path build/windows/x64/runner/Release/* `
+            -DestinationPath Seele-Windows.zip
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Seele-Windows
+          path: Seele-Windows.zip
+          if-no-files-found: error
+
+  # ─────────────────────────────────────
+  # IOS
+  # ─────────────────────────────────────
+  ios:
+    name: iOS Unsigned IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Generate iOS project
+        run: flutter create --platforms=ios .
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
+
+      - name: Build unsigned iOS app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          flutter build ios --release --no-codesign \
+            --build-name="$VERSION" \
+            --build-number="${GITHUB_RUN_NUMBER}"
+
+      - name: Package IPA
         run: |
           mkdir -p Payload
-          mv build/ios/iphoneos/Runner.app Payload/
-          zip -r seele-ios.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-ipa
-          path: seele-ios.ipa
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -r Seele-iOS-Unsigned.ipa Payload
 
-  create_release:
-    name: Create Release
-    needs: [build_android, build_windows, build_ios]
+      - name: Upload iOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Seele-iOS
+          path: Seele-iOS-Unsigned.ipa
+          if-no-files-found: error
+
+  # ─────────────────────────────────────
+  # GITHUB RELEASE
+  # ─────────────────────────────────────
+  release:
+    name: Publish Seele Release
+    needs: [android, windows, ios]
     runs-on: ubuntu-latest
+
     steps:
-      - name: Download APK
+      - name: Download Android
         uses: actions/download-artifact@v4
         with:
-          name: android-apk
+          name: Seele-Android
           path: artifacts/android
 
-      - name: Download Windows ZIP
+      - name: Download Windows
         uses: actions/download-artifact@v4
         with:
-          name: windows-exe
+          name: Seele-Windows
           path: artifacts/windows
 
-      - name: Download iOS IPA
+      - name: Download iOS
         uses: actions/download-artifact@v4
         with:
-          name: ios-ipa
+          name: Seele-iOS
           path: artifacts/ios
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: Seele ${{ github.ref_name }}
           files: |
             artifacts/android/app-release.apk
-            artifacts/windows/seele-windows.zip
-            artifacts/ios/seele-ios.ipa
+            artifacts/windows/Seele-Windows.zip
+            artifacts/ios/Seele-iOS-Unsigned.ipa
           generate_release_notes: true
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
