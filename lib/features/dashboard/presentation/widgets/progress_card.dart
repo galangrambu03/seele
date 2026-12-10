@@ -29,7 +29,7 @@ class ProgressCard extends StatelessWidget {
         border: Border.all(color: AppColor.cardBorder, width: 1.5),
         boxShadow: const [
           BoxShadow(
-            color: Color(0xFF111C2D),
+            color: AppColor.cardBorder,
             offset: Offset(0, 5),
             blurRadius: 0,
           ),
@@ -97,7 +97,7 @@ class ProgressCard extends StatelessWidget {
                                   'DAILY PROGRESS',
                                   style: TextStyle(
                                     color: AppColor.lime,
-                                    fontSize: 10,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: 1.4,
                                   ),
@@ -143,7 +143,7 @@ class ProgressCard extends StatelessWidget {
                               'QUESTS',
                               style: TextStyle(
                                 color: AppColor.textMuted,
-                                fontSize: 11,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.5,
                               ),
@@ -265,7 +265,7 @@ class ProgressCard extends StatelessWidget {
                                           '$streakDays Days',
                                           style: const TextStyle(
                                             color: AppColor.amber,
-                                            fontSize: 11,
+                                            fontSize: 13,
                                             fontWeight: FontWeight.w800,
                                           ),
                                         ),
@@ -278,7 +278,7 @@ class ProgressCard extends StatelessWidget {
                                       '$completedQuests of $totalQuests completed today',
                                       style: const TextStyle(
                                         color: AppColor.textSecondary,
-                                        fontSize: 11,
+                                        fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                       ),
                                       overflow: TextOverflow.ellipsis,
@@ -309,7 +309,7 @@ class ProgressCard extends StatelessWidget {
                       'SEELE',
                       style: TextStyle(
                         color: AppColor.cyan,
-                        fontSize: 10,
+                        fontSize: 13,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 2,
                       ),

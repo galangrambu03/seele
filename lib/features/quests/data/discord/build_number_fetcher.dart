@@ -1,4 +1,3 @@
-
 import 'package:http/http.dart' as http;
 
 /// Port dari fetch_latest_build_number() di Velocity X.
@@ -19,10 +18,9 @@ class BuildNumberFetcher {
       );
       if (page.statusCode != 200) return fallback;
 
-      final scripts =
-          RegExp(r'/assets/([a-f0-9]+)\.js').allMatches(page.body).map(
-                (m) => m.group(1)!,
-              );
+      final scripts = RegExp(r'/assets/([a-f0-9]+)\.js')
+          .allMatches(page.body)
+          .map((m) => m.group(1)!);
       final hashes = scripts.toList();
       if (hashes.isEmpty) return fallback;
 

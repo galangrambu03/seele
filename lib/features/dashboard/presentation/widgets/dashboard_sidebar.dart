@@ -1,9 +1,14 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/color/color.dart';
 import '../../../../core/dimensions/dimensions.dart';
 import '../../../../core/session/account_session.dart';
+import '../../../../core/theme/seele_colors.dart';
+import '../../../../core/widgets/seele_ui.dart';
 
+/// Desktop sidebar in the style of a Mac app: app icon, a short list of
+/// destinations with a tinted selection, account at the bottom.
 class DashboardSidebar extends StatelessWidget {
   final AccountSession accountSession;
   final int selectedIndex;
@@ -18,225 +23,149 @@ class DashboardSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 260,
-      decoration: const BoxDecoration(
-        color: AppColor.background,
-        border: Border(
-          right: BorderSide(color: AppColor.cardBorder, width: 1.5),
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Logo / Header ─────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Row(
-                children: [
-                  // Ikon Seele (Menggantikan Ikon Petir)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    child: Image.asset(
-                      'assets/images/seele_icon_app.jpg', // Pastikan nama file ini benar
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final c = context.seele;
+    final text = Theme.of(context).textTheme;
+    final info = accountSession.accountInfo;
+    final name = info?.effectiveDisplayName ?? 'Guest';
+    final avatar = info?.avatarUrl;
+    final hasAvatar = avatar != null && avatar.isNotEmpty;
+    final connected = accountSession.isConnected;
+
+    // Frosted: the page's color glows show through a blurred, see-through
+    // panel instead of a flat white one.
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface.withValues(alpha: 0.6),
+            border: Border(right: BorderSide(color: c.line, width: 0.5)),
+          ),
+          child: SizedBox(
+        width: 240,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.compact),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+                  child: Row(
                     children: [
-                      const Text(
-                        'SEELE',
-                        style: TextStyle(
-                          color: AppColor.textPrimary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.5,
+                      ClipPath(
+                        clipper: ShapeBorderClipper(shape: squircle(9)),
+                        child: Image.asset(
+                          'assets/images/seele_icon_app.png',
+                          width: 36,
+                          height: 36,
+                          fit: BoxFit.cover,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColor.cyanDark.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
-                        ),
-                        child: const Text(
-                          'QUESTS',
-                          style: TextStyle(
-                            color: AppColor.cyan,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                      ),
+                      const SizedBox(width: AppSpacing.compact),
+                      Text('Seele', style: text.titleLarge),
                     ],
                   ),
-                ],
-              ),
+                ),
+                _item(context, 0, Icons.grid_view_rounded, 'Dashboard'),
+                _item(context, 1, Icons.flag_rounded, 'Quests'),
+                _item(context, 5, Icons.account_circle_rounded, 'Account'),
+                const Spacer(),
+                const Divider(),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: c.accentSoft,
+                      backgroundImage: hasAvatar ? NetworkImage(avatar) : null,
+                      child: hasAvatar
+                          ? null
+                          : Icon(
+                              Icons.person_rounded,
+                              size: 18,
+                              color: c.accent,
+                            ),
+                    ),
+                    const SizedBox(width: AppSpacing.compact),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleMedium,
+                          ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: connected ? c.success : c.muted,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                connected ? 'Connected' : 'Not connected',
+                                style: text.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const ThemeToggleButton(),
+                  ],
+                ),
+              ],
             ),
-
-            const SizedBox(height: AppSpacing.sm),
-
-            // ── Menu Navigasi ─────────────────────────────────────────────
-            _buildNavItem(
-              index: 0,
-              icon: Icons.grid_view_rounded,
-              label: 'Dashboard',
-            ),
-            _buildNavItem(
-              index: 1,
-              icon: Icons.flag_rounded,
-              label: 'Quests',
-            ),
-            _buildNavItem(
-              index: 5,
-              icon: Icons.person_rounded,
-              label: 'Account',
-            ),
-
-            const SizedBox(height: AppSpacing.lg),
-            
-            // Garis pemisah (Opsional, biar rapi)
-            const Divider(color: AppColor.cardBorder, height: 1, indent: 24, endIndent: 24),
-
-            const SizedBox(height: AppSpacing.lg),
-
-            // ── Kartu Profil (Dipindah ke Atas) ───────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: _buildProfileCard(),
-            ),
-
-            const Spacer(), // Mendorong sisa ruang ke bawah
-          ],
+          ),
+        ),
+      ),
         ),
       ),
     );
   }
 
-  Widget _buildNavItem({
-    required int index,
-    required IconData icon,
-    required String label,
-  }) {
-    final isSelected = selectedIndex == index;
+  Widget _item(BuildContext context, int index, IconData icon, String label) {
+    final c = context.seele;
+    final selected = index == 5 ? selectedIndex >= 3 : selectedIndex == index;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      child: Material(
-        color: isSelected ? AppColor.lime.withValues(alpha: 0.15) : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+      padding: const EdgeInsets.only(bottom: 2),
+      child: AnimatedContainer(
+        duration: motionOf(context, AppMotion.base),
+        curve: seeleEase,
+        decoration: ShapeDecoration(
+          color: selected ? c.accentSoft : c.accentSoft.withValues(alpha: 0),
+          shape: squircle(10),
+        ),
         child: InkWell(
+          customBorder: squircle(10),
           onTap: () => onDestinationSelected(index),
-          borderRadius: BorderRadius.circular(AppRadius.md),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  color: isSelected ? AppColor.lime : AppColor.textMuted,
-                  size: 20,
-                ),
-                const SizedBox(width: AppSpacing.md),
+                Icon(icon, size: 20, color: selected ? c.accent : c.muted),
+                const SizedBox(width: AppSpacing.compact),
                 Text(
                   label,
                   style: TextStyle(
-                    color: isSelected ? AppColor.lime : AppColor.textSecondary,
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
+                    fontSize: 15,
+                    letterSpacing: -0.2,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? c.accent : c.text,
                   ),
                 ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildProfileCard() {
-    final info = accountSession.accountInfo;
-    final isConnected = accountSession.isConnected;
-    
-    // Gunakan inisial jika avatarUrl kosong (menghindari error)
-    final displayName = info?.effectiveDisplayName ?? 'Guest';
-    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : '?';
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: AppColor.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColor.cardBorder, width: 1.5),
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColor.surfaceLight,
-              shape: BoxShape.circle,
-              image: (info?.avatarUrl != null && info!.avatarUrl!.isNotEmpty)
-                  ? DecorationImage(
-                      image: NetworkImage(info.avatarUrl!),
-                      fit: BoxFit.cover,
-                    )
-                  : null,
-            ),
-            child: (info?.avatarUrl == null || info!.avatarUrl!.isEmpty)
-                ? Center(
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        color: AppColor.textPrimary,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          
-          // Nama & Status
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  displayName,
-                  style: const TextStyle(
-                    color: AppColor.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  isConnected ? 'Discord Account' : 'Not connected',
-                  style: TextStyle(
-                    color: isConnected ? AppColor.textSecondary : AppColor.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          
-          // Centang (Jika terhubung)
-          if (isConnected)
-            const Icon(Icons.check_circle_rounded, color: AppColor.lime, size: 18),
-        ],
       ),
     );
   }

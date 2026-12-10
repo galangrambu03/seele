@@ -31,7 +31,7 @@ class OrbsCard extends StatelessWidget {
         ),
         boxShadow: const [
           BoxShadow(
-            color: Color(0xFF111C2D),
+            color: AppColor.cardBorder,
             offset: Offset(0, 5),
             blurRadius: 0,
           ),
@@ -90,7 +90,7 @@ class OrbsCard extends StatelessWidget {
                             'DISCORD ORBS',
                             style: TextStyle(
                               color: AppColor.lavender,
-                              fontSize: 10,
+                              fontSize: 13,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.4,
                             ),
@@ -121,7 +121,7 @@ class OrbsCard extends StatelessWidget {
                             '+$earnedToday today',
                             style: const TextStyle(
                               color: AppColor.cyan,
-                              fontSize: 10,
+                              fontSize: 13,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -161,7 +161,7 @@ class OrbsCard extends StatelessWidget {
                             'Available to spend on perks',
                             style: TextStyle(
                               color: AppColor.textSecondary,
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -181,7 +181,7 @@ class OrbsCard extends StatelessWidget {
                         label: 'Redeem Perks',
                         color: TactileColor.lavender,
                         height: 38,
-                        fontSize: 12,
+                        fontSize: 13,
                         icon: const Icon(
                           Icons.card_giftcard_rounded,
                           size: 16,

@@ -20,8 +20,7 @@ class QuestMapper {
         ? achievementProgress >= 1.0
         : target != null && completedSeconds >= target;
 
-    final status =
-        parsed.completed || isTaskCompleted
+    final status = parsed.completed || isTaskCompleted
         ? QuestStatus.completed
         : parsed.enrolled || completedSeconds > 0 || achievementProgress > 0
         ? QuestStatus.inProgress

@@ -1,12 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/color/color.dart';
 import '../../../../core/dimensions/dimensions.dart';
+import '../../../../core/theme/seele_colors.dart';
+import '../../../../core/widgets/animated_content.dart';
+import '../../../../core/widgets/seele_companion.dart';
+import '../../../../core/widgets/seele_ui.dart';
+import '../../../../core/widgets/success_celebration.dart';
 import '../../../dashboard/presentation/widgets/discord_orb_icon.dart';
-import '../../../dashboard/presentation/widgets/tactile_button.dart';
 import '../../domain/entities/quest_entity.dart';
 import '../../domain/engines/quest_engine.dart';
 
+/// Quest detail as an iOS-style sheet: grabber, centered Seele, title,
+/// two stat tiles, requirements as a grouped list, one clear action.
 class QuestDetailModal extends StatelessWidget {
   final Quest quest;
   final QuestEngine? engine;
@@ -34,28 +39,37 @@ class QuestDetailModal extends StatelessWidget {
     QuestRunStatus? runStatus,
     QuestEngine? engine,
   }) {
-    final isDesktop = MediaQuery.of(context).size.width >= 700;
+    final modal = QuestDetailModal(
+      quest: quest,
+      engine: engine,
+      onStartOrResume: onStartOrResume,
+      onPause: onPause,
+      onStop: onStop,
+      runStatus: runStatus,
+    );
 
-    if (isDesktop) {
-      return showDialog<void>(
+    if (MediaQuery.of(context).size.width >= 700) {
+      return showGeneralDialog<void>(
         context: context,
-        builder: (context) {
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 24,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
-              child: QuestDetailModal(
-                quest: quest,
-                engine: engine,
-                onStartOrResume: onStartOrResume,
-                onPause: onPause,
-                onStop: onStop,
-                runStatus: runStatus,
-              ),
+        barrierDismissible: true,
+        barrierLabel: 'Close',
+        barrierColor: Colors.black.withValues(alpha: 0.35),
+        transitionDuration: motionOf(context, AppMotion.base),
+        pageBuilder: (context, _, _) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: modal,
+          ),
+        ),
+        transitionBuilder: (context, animation, _, child) {
+          final eased = CurvedAnimation(parent: animation, curve: seeleEase);
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween(begin: 0.96, end: 1.0).animate(eased),
+              child: child,
             ),
           );
         },
@@ -65,31 +79,11 @@ class QuestDetailModal extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
-        return QuestDetailModal(
-          quest: quest,
-          engine: engine,
-          onStartOrResume: onStartOrResume,
-          onPause: onPause,
-          onStop: onStop,
-          runStatus: runStatus,
-        );
-      },
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (context) => modal,
     );
-  }
-
-  TactileColor get _buttonTactileColor {
-    switch (quest.category) {
-      case QuestCategory.video:
-        return TactileColor.lime;
-      case QuestCategory.game:
-        return TactileColor.cyan;
-      case QuestCategory.stream:
-        return TactileColor.lavender;
-      case QuestCategory.activity:
-        return TactileColor.amber;
-    }
   }
 
   @override
@@ -115,620 +109,302 @@ class QuestDetailModal extends StatelessWidget {
     );
   }
 
+  Widget _tile(BuildContext context, Widget icon, String value, String label) {
+    final c = context.seele;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      decoration: ShapeDecoration(color: c.sunken, shape: squircle(14)),
+      child: Column(
+        children: [
+          icon,
+          const SizedBox(height: 6),
+          Text(value, style: text.titleMedium),
+          const SizedBox(height: 2),
+          Text(label, style: text.bodySmall),
+        ],
+      ),
+    );
+  }
+
   Widget _buildContent(
     BuildContext context,
     Quest quest,
     QuestRunStatus? runStatus,
   ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColor.surface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColor.cardBorder, width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0xFF0C1624),
-            offset: Offset(0, 8),
-            blurRadius: 24,
-          ),
-        ],
+    final c = context.seele;
+    final text = Theme.of(context).textTheme;
+    final running = runStatus == QuestRunStatus.running;
+    final paused = runStatus == QuestRunStatus.paused;
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+
+    return Material(
+      color: c.surface,
+      // A bottom sheet rounds only the top; the desktop dialog rounds all.
+      shape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.vertical(
+          top: const Radius.circular(28),
+          bottom: Radius.circular(wide ? 28 : 0),
+        ),
       ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Top Drag indicator / close row
-              Row(
-                children: [
-                  // Category Pill
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: quest.category.accentColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                      border: Border.all(
-                        color: quest.category.accentColor.withValues(
-                          alpha: 0.4,
-                        ),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          quest.category.iconData,
-                          size: 14,
-                          color: quest.category.accentColor,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          quest.category.displayName.toUpperCase(),
-                          style: TextStyle(
-                            color: quest.category.accentColor,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(width: AppSpacing.sm),
-
-                  // Status Pill
-                  _StatusChip(status: quest.status),
-
-                  const Spacer(),
-
-                  // Close button
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColor.surfaceLight,
-                      padding: const EdgeInsets.all(8),
-                    ),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: AppColor.textSecondary,
-                      size: 20,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              // Title
-              Text(
-                quest.title,
-                style: const TextStyle(
-                  color: AppColor.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
-                  height: 1.2,
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.sm),
-
-              // Description
-              Text(
-                quest.description,
-                style: const TextStyle(
-                  color: AppColor.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // Requirements Box
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: AppColor.background,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(color: AppColor.cardBorder, width: 1.2),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(
-                          Icons.checklist_rounded,
-                          size: 18,
-                          color: AppColor.cyan,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'QUEST REQUIREMENTS',
-                          style: TextStyle(
-                            color: AppColor.cyan,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (quest.requirements.isEmpty)
-                      const Text(
-                        'Complete the primary objective described above.',
-                        style: TextStyle(
-                          color: AppColor.textSecondary,
-                          fontSize: 13,
-                        ),
-                      )
-                    else
-                      ...quest.requirements.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final req = entry.value;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: AppColor.surfaceLight,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColor.cardBorder,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    '${index + 1}',
-                                    style: const TextStyle(
-                                      color: AppColor.lime,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  req,
-                                  style: const TextStyle(
-                                    color: AppColor.textPrimary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              // Progress & Reward Row
-              Row(
-                children: [
-                  // Reward Orbs Pill
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColor.lavender.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: AppColor.lavender.withValues(alpha: 0.35),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const DiscordOrbIcon(size: 28, glowing: true),
-                          const SizedBox(width: AppSpacing.sm),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'REWARD',
-                                style: TextStyle(
-                                  color: AppColor.lavender,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                              Text(
-                                '+${quest.rewardOrbs} Orbs',
-                                style: const TextStyle(
-                                  color: AppColor.textPrimary,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: AppSpacing.md),
-
-                  // Duration Pill
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColor.surfaceLight,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: AppColor.cardBorder,
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.schedule_rounded,
-                            size: 24,
-                            color: AppColor.amber,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'EST. DURATION',
-                                style: TextStyle(
-                                  color: AppColor.textMuted,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                              Text(
-                                quest.duration,
-                                style: const TextStyle(
-                                  color: AppColor.textPrimary,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              // In Progress Bar
-              if (quest.isInProgress) ...[
-                const SizedBox(height: AppSpacing.md),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          AppSpacing.sm,
+          AppSpacing.screen,
+          AppSpacing.screen,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!wide)
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 5,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                   decoration: BoxDecoration(
-                    color: AppColor.background,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColor.cardBorder, width: 1),
+                    color: c.muted.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(3),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Current Progress',
-                            style: TextStyle(
-                              color: AppColor.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            '${(quest.progress * 100).toInt()}% Completed',
-                            style: TextStyle(
-                              color: quest.category.accentColor,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        child: LinearProgressIndicator(
-                          value: quest.progress,
-                          minHeight: 8,
-                          backgroundColor: AppColor.surfaceLight,
-                          color: quest.category.accentColor,
-                        ),
-                      ),
-                    ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).pop(),
+                child: Semantics(
+                  button: true,
+                  label: 'Close',
+                  excludeSemantics: true,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: c.sunken,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.close_rounded, size: 17, color: c.muted),
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: SeeleCompanion(
+                size: 112,
+                loop: running,
+                mood: quest.isCompleted
+                    ? SeeleMood.done
+                    : (running ? SeeleMood.work : SeeleMood.idle),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.compact),
+            Text(
+              quest.title,
+              textAlign: TextAlign.center,
+              style: text.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${quest.category.displayName} · ${quest.status.displayName}',
+              textAlign: TextAlign.center,
+              style: text.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.compact),
+            Text(
+              quest.description,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.screen),
+            Row(
+              children: [
+                Expanded(
+                  child: _tile(
+                    context,
+                    const DiscordOrbIcon(size: 24),
+                    '+${quest.rewardOrbs}',
+                    'Orbs',
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _tile(
+                    context,
+                    Icon(Icons.schedule_rounded, size: 24, color: c.muted),
+                    quest.duration,
+                    'Duration',
                   ),
                 ),
               ],
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // Data Integrity Note
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColor.background,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(
-                    color: AppColor.amber.withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 14,
-                      color: AppColor.amber,
-                    ),
-                    SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '-',
-                        style: TextStyle(
-                          color: AppColor.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
+            ),
+            if (quest.isInProgress) ...[
               const SizedBox(height: AppSpacing.md),
-
-              // Action Button & Mascot
-              Row(
-                children: [
-                  // MASKOT BARU
-                  Image.asset(
-                    quest.isCompleted
-                        ? 'assets/images/seele_done.webp'
-                        : (runStatus == QuestRunStatus.running
-                            ? 'assets/images/seele_work.webp'
-                            : 'assets/images/seele_idle.webp'),
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.contain,
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: quest.isCompleted
-                        ? Container(
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColor.success.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              border: Border.all(
-                                color: AppColor.success.withValues(alpha: 0.4),
-                                width: 1.2,
+              SeeleProgressBar(value: quest.progress),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                '${(quest.progress * 100).toInt()}% completed',
+                style: text.bodySmall,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            const SectionLabel('Requirements'),
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: c.sunken,
+                shape: squircle(14),
+              ),
+              child: quest.requirements.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Text(
+                        'Complete the primary objective described above.',
+                        style: text.bodyMedium,
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < quest.requirements.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              indent: 44,
+                              color: c.muted.withValues(alpha: 0.2),
+                            ),
+                          Entrance(
+                            index: i,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.compact,
                               ),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: AppColor.success,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Quest Cleared & Claimed',
-                                  style: TextStyle(
-                                    color: AppColor.success,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : runStatus == QuestRunStatus.running
-                        ? Container(
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColor.cyan.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              border: Border.all(
-                                color: AppColor.cyan.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: const Center(
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Icon(
-                                    Icons.play_circle_fill_rounded,
-                                    color: AppColor.cyan,
-                                    size: 18,
+                                    quest.isCompleted
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 20,
+                                    color: quest.isCompleted
+                                        ? c.success
+                                        : c.muted,
                                   ),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Quest Running',
-                                    style: TextStyle(
-                                      color: AppColor.cyan,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
+                                  const SizedBox(width: AppSpacing.compact),
+                                  Expanded(
+                                    child: Text(
+                                      quest.requirements[i],
+                                      style: text.bodyLarge,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          )
-                        : TactileButton(
-                            label: runStatus == QuestRunStatus.paused
-                                ? 'Resume Quest'
-                                : 'Start Quest Now',
-                            color: _buttonTactileColor,
-                            fullWidth: true,
-                            height: 44,
-                            icon: Icon(
-                              runStatus == QuestRunStatus.paused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.bolt_rounded,
-                              size: 18,
-                              color: AppColor.background,
-                            ),
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              if (onStartOrResume != null) {
-                                onStartOrResume?.call();
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Simulasi: Misi "${quest.title}" memerlukan koneksi Discord Gateway API.',
-                                    ),
-                                    duration: const Duration(seconds: 3),
-                                  ),
-                                );
-                              }
-                            },
                           ),
+                        ],
+                      ],
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            if (quest.isCompleted) ...[
+              const Center(child: SuccessCelebration()),
+              Text(
+                'Quest completed',
+                textAlign: TextAlign.center,
+                style: text.titleMedium?.copyWith(color: c.success),
+              ),
+            ] else if ((running || paused) &&
+                quest.category != QuestCategory.activity)
+              Row(
+                children: [
+                  Expanded(
+                    child: SeeleButton(
+                      label: running ? 'Pause' : 'Resume',
+                      icon: running
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        if (running) {
+                          onPause?.call();
+                        } else {
+                          onStartOrResume?.call();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: SeeleButton(
+                      label: 'Stop',
+                      icon: Icons.stop_rounded,
+                      kind: SeeleButtonKind.danger,
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onStop?.call();
+                      },
+                    ),
                   ),
                 ],
-              ),
-
-              if (runStatus == QuestRunStatus.running ||
-                  runStatus == QuestRunStatus.paused) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    if (runStatus == QuestRunStatus.running)
-                      Expanded(
-                        child: TactileButton(
-                          label: 'Pause',
-                          color: TactileColor.amber,
-                          height: 40,
-                          icon: const Icon(Icons.pause_rounded,
-                              size: 16, color: AppColor.background),
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onPause?.call();
-                          },
+              )
+            else if (quest.category == QuestCategory.activity)
+              Semantics(
+                button: true,
+                enabled: false,
+                label: 'Cannot be run by Seele',
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: ShapeDecoration(
+                    color: c.sunken,
+                    shape: squircle(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.block_rounded,
+                        size: 20,
+                        color: c.muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Cannot be run by Seele',
+                        style: TextStyle(
+                          fontSize: 16,
+                          letterSpacing: -0.2,
+                          fontWeight: FontWeight.w600,
+                          color: c.muted,
                         ),
                       ),
-                    if (runStatus == QuestRunStatus.paused)
-                      Expanded(
-                        child: TactileButton(
-                          label: 'Resume',
-                          color: TactileColor.cyan,
-                          height: 40,
-                          icon: const Icon(Icons.play_arrow_rounded,
-                              size: 16, color: AppColor.background),
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onStartOrResume?.call();
-                          },
-                        ),
-                      ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TactileButton(
-                        label: 'Stop',
-                        color: TactileColor.surface,
-                        height: 40,
-                        icon: const Icon(Icons.stop_rounded,
-                            size: 16, color: AppColor.textPrimary),
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          onStop?.call();
-                        },
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  final QuestStatus status;
-
-  const _StatusChip({required this.status});
-
-  @override
-  Widget build(BuildContext context) {
-    Color textColor;
-    Color bgColor;
-
-    switch (status) {
-      case QuestStatus.available:
-        textColor = AppColor.lime;
-        bgColor = AppColor.lime.withValues(alpha: 0.15);
-        break;
-      case QuestStatus.inProgress:
-        textColor = AppColor.cyan;
-        bgColor = AppColor.cyan.withValues(alpha: 0.15);
-        break;
-      case QuestStatus.completed:
-        textColor = AppColor.success;
-        bgColor = AppColor.success.withValues(alpha: 0.15);
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(
-        status.displayName.toUpperCase(),
-        style: TextStyle(
-          color: textColor,
-          fontSize: 9,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.8,
+              )
+            else
+              SeeleButton(
+                label: 'Start quest',
+                icon: Icons.play_arrow_rounded,
+                onPressed: () {
+                  final messenger = ScaffoldMessenger.of(context);
+                  Navigator.of(context).pop();
+                  if (onStartOrResume != null) {
+                    onStartOrResume?.call();
+                  } else {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Simulasi: Misi "${quest.title}" memerlukan koneksi Discord Gateway API.',
+                        ),
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                  }
+                },
+              ),
+          ],
         ),
       ),
     );

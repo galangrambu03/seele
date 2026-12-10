@@ -70,7 +70,7 @@ class _TactileButtonState extends State<TactileButton> {
       case TactileColor.surface:
         return AppColor.textPrimary;
       default:
-        return AppColor.background;
+        return Colors.white;
     }
   }
 
@@ -78,6 +78,9 @@ class _TactileButtonState extends State<TactileButton> {
   Widget build(BuildContext context) {
     const depth = AppTactile.depthMd;
     final topOffset = _isPressed ? depth : 0.0;
+    final motionDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.fast;
 
     Widget buttonContent = GestureDetector(
       onTapDown: (_) => setState(() => _isPressed = true),
@@ -86,41 +89,48 @@ class _TactileButtonState extends State<TactileButton> {
         widget.onPressed?.call();
       },
       onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 70),
-        margin: EdgeInsets.only(top: topOffset, bottom: depth - topOffset),
-        height: widget.height,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        decoration: BoxDecoration(
-          color: _faceColor,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          boxShadow: [
-            if (!_isPressed)
-              BoxShadow(
-                color: _bottomColor,
-                offset: const Offset(0, depth),
-                blurRadius: 0,
-              ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (widget.icon != null) ...[
-              widget.icon!,
-              const SizedBox(width: AppSpacing.sm),
+      child: AnimatedScale(
+        scale: _isPressed ? 0.92 : 1,
+        duration: motionDuration,
+        curve: Curves.easeOutBack,
+        child: AnimatedContainer(
+          duration: motionDuration,
+          margin: EdgeInsets.only(top: topOffset, bottom: depth - topOffset),
+          height: widget.height,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          decoration: BoxDecoration(
+            color: _faceColor,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            boxShadow: [
+              if (!_isPressed)
+                BoxShadow(
+                  color: _bottomColor,
+                  offset: const Offset(0, depth),
+                  blurRadius: 0,
+                ),
             ],
-            Text(
-              widget.label,
-              style: TextStyle(
-                color: _textColor,
-                fontSize: widget.fontSize,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
+          ),
+          child: Row(
+            mainAxisSize: widget.fullWidth
+                ? MainAxisSize.max
+                : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                widget.icon!,
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: _textColor,
+                  fontSize: widget.fontSize,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

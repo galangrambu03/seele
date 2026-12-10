@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/color/color.dart';
 import '../../../../core/dimensions/dimensions.dart';
 import '../../../../core/session/account_session.dart';
+import '../../../../core/widgets/seele_ui.dart';
 import '../../../dashboard/presentation/widgets/dashboard_bottom_nav.dart';
 import '../../../dashboard/presentation/widgets/dashboard_sidebar.dart';
 import '../../../dashboard/presentation/widgets/quest_card.dart';
@@ -103,22 +103,42 @@ class _QuestsPageState extends State<QuestsPage> {
     return filtered;
   }
 
-  void _handleStatCardTap(String? statusFilter) {
+  void _reset() {
+    _searchController.clear();
     setState(() {
-      if (statusFilter == 'available') {
-        _selectedStatus = QuestStatus.available;
-      } else if (statusFilter == 'inProgress') {
-        _selectedStatus = QuestStatus.inProgress;
-      } else if (statusFilter == 'completed') {
-        _selectedStatus = QuestStatus.completed;
-      } else {
-        _selectedStatus = null;
-      }
+      _searchQuery = '';
+      _selectedCategory = null;
+      _selectedStatus = null;
+      _selectedSort = QuestSortOption.category;
     });
+  }
+
+  void _open(Quest quest) {
+    final engine = widget.engine;
+    QuestDetailModal.show(
+      context,
+      quest,
+      engine: engine,
+      runStatus: engine?.getRun(quest.id)?.status,
+      onStartOrResume: engine == null
+          ? null
+          : () {
+              final status = engine.getRun(quest.id)?.status;
+              if (status == QuestRunStatus.paused) {
+                engine.resume(quest.id);
+              } else {
+                engine.start(quest.id);
+              }
+            },
+      onPause: engine == null ? null : () => engine.pause(quest.id),
+      onStop: engine == null ? null : () => engine.stop(quest.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
     return ListenableBuilder(
       listenable: _repository,
       builder: (context, child) {
@@ -126,103 +146,45 @@ class _QuestsPageState extends State<QuestsPage> {
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 960;
             final processed = _processedQuests;
+            final isFiltered =
+                _selectedCategory != null ||
+                _selectedStatus != null ||
+                _searchQuery.isNotEmpty;
 
+            // The floating tab bar covers the bottom edge on phones; leave
+            // room so the last quest can scroll fully clear of it.
+            final barInset = BottomBarInset.of(context);
             final body = SafeArea(
               child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? AppSpacing.xl : AppSpacing.md,
-                  vertical: AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  isDesktop ? AppSpacing.xl : AppSpacing.md,
+                  AppSpacing.lg,
+                  isDesktop ? AppSpacing.xl : AppSpacing.md,
+                  barInset > 0 ? barInset + AppSpacing.md : AppSpacing.lg,
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
+                    constraints: const BoxConstraints(maxWidth: 1040),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Header Row
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColor.lime.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.xs,
-                                      ),
-                                      border: Border.all(
-                                        color: AppColor.lime.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'QUEST MANAGEMENT',
-                                      style: TextStyle(
-                                        color: AppColor.lime,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.4,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  const Text(
-                                    'Quests Hub',
-                                    style: TextStyle(
-                                      color: AppColor.textPrimary,
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.8,
-                                      height: 1.15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    'Track, filter, and discover all available Discord missions.',
-                                    style: TextStyle(
-                                      color: AppColor.textSecondary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-
+                        const PageHeader(title: 'Quests'),
                         const SizedBox(height: AppSpacing.md),
-
-                        // Mock Data Banner indicator
                         if (_repository.isMockDataSource) ...[
                           MockDataBanner(label: _repository.dataSourceLabel),
-                          const SizedBox(height: AppSpacing.lg),
+                          const SizedBox(height: AppSpacing.compact),
                         ],
-
-                        // 1. Quest Overview Stats
                         QuestStatsOverview(
                           totalCount: _repository.getTotalQuestsCount(),
                           availableCount: _repository.getAvailableQuestsCount(),
                           inProgressCount: _repository
                               .getInProgressQuestsCount(),
                           completedCount: _repository.getCompletedQuestsCount(),
-                          onStatCardTap: _handleStatCardTap,
+                          selectedStatus: _selectedStatus,
+                          onStatusSelected: (status) =>
+                              setState(() => _selectedStatus = status),
                         ),
-
-                        const SizedBox(height: AppSpacing.xl),
-
-                        // 2. Quest Management: Search, Category, Status & Sorting
+                        const SizedBox(height: AppSpacing.compact),
                         QuestFilterBar(
                           searchController: _searchController,
                           onSearchChanged: (val) =>
@@ -234,294 +196,40 @@ class _QuestsPageState extends State<QuestsPage> {
                           selectedCategory: _selectedCategory,
                           onCategorySelected: (cat) =>
                               setState(() => _selectedCategory = cat),
-                          selectedStatus: _selectedStatus,
-                          onStatusSelected: (status) =>
-                              setState(() => _selectedStatus = status),
                           selectedSort: _selectedSort,
                           onSortChanged: (sort) =>
                               setState(() => _selectedSort = sort),
                         ),
-
-                        const SizedBox(height: AppSpacing.xl),
-
-                        // Active Results Count Bar
-                        Row(
-                          children: [
-                            Text(
-                              'Showing ${processed.length} of ${_repository.getTotalQuestsCount()} Quests',
-                              style: const TextStyle(
-                                color: AppColor.textSecondary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (_selectedCategory != null ||
-                                _selectedStatus != null ||
-                                _searchQuery.isNotEmpty) ...[
-                              const SizedBox(width: AppSpacing.sm),
-                              GestureDetector(
-                                onTap: () {
-                                  _searchController.clear();
-                                  setState(() {
-                                    _searchQuery = '';
-                                    _selectedCategory = null;
-                                    _selectedStatus = null;
-                                    _selectedSort = QuestSortOption.category;
-                                  });
-                                },
-                                child: const Text(
-                                  'Reset All',
-                                  style: TextStyle(
-                                    color: AppColor.lime,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                        if (isFiltered)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Showing ${processed.length} of ${_repository.getTotalQuestsCount()}',
+                                  style: text.bodySmall,
                                 ),
+                              ),
+                              TextButton(
+                                onPressed: _reset,
+                                child: const Text('Reset filters'),
                               ),
                             ],
-                          ],
-                        ),
-
-                        const SizedBox(height: AppSpacing.md),
-
-                        // 3. Quest List
+                          )
+                        else
+                          const SizedBox(height: AppSpacing.compact),
                         if (processed.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 48,
-                              horizontal: 24,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColor.surface,
-                              borderRadius: BorderRadius.circular(AppRadius.lg),
-                              border: Border.all(
-                                color: AppColor.cardBorder,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                const Icon(
-                                  Icons.search_off_rounded,
-                                  size: 44,
-                                  color: AppColor.textSecondary,
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                const Text(
-                                  'No quests found matching your criteria',
-                                  style: TextStyle(
-                                    color: AppColor.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                const Text(
-                                  'Try adjusting your search terms or clearing active filters.',
-                                  style: TextStyle(
-                                    color: AppColor.textSecondary,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                TextButton(
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() {
-                                      _searchQuery = '';
-                                      _selectedCategory = null;
-                                      _selectedStatus = null;
-                                    });
-                                  },
-                                  child: const Text(
-                                    'Clear All Filters',
-                                    style: TextStyle(
-                                      color: AppColor.lime,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          SeelePanel(
+                            padding: const EdgeInsets.all(AppSpacing.xl),
+                            child: Text(
+                              isFiltered
+                                  ? 'No quests match. Try resetting the filters.'
+                                  : 'No quests yet. Sync from the dashboard.',
+                              textAlign: TextAlign.center,
+                              style: text.bodyMedium,
                             ),
                           )
                         else
-                          LayoutBuilder(
-                            builder: (context, gridConstraints) {
-                              final isTwoCol = gridConstraints.maxWidth >= 720;
-                              const spacing = AppSpacing.md;
-
-                              if (isTwoCol) {
-                                final cardWidth =
-                                    (gridConstraints.maxWidth - spacing) / 2;
-                                return Wrap(
-                                  spacing: spacing,
-                                  runSpacing: spacing,
-                                  children: processed.map((quest) {
-                                    return SizedBox(
-                                      width: cardWidth,
-                                      child: QuestCard(
-                                        quest: quest,
-                                        onTap: () => QuestDetailModal.show(
-                                          context,
-                                          quest,
-                                          engine: widget.engine,
-                                          runStatus: widget.engine
-                                              ?.getRun(quest.id)
-                                              ?.status,
-                                          onStartOrResume: widget.engine == null
-                                              ? null
-                                              : () {
-                                                  final status = widget.engine!
-                                                      .getRun(quest.id)
-                                                      ?.status;
-                                                  if (status ==
-                                                      QuestRunStatus.paused) {
-                                                    widget.engine!.resume(
-                                                      quest.id,
-                                                    );
-                                                  } else {
-                                                    widget.engine!.start(
-                                                      quest.id,
-                                                    );
-                                                  }
-                                                },
-                                          onPause: widget.engine == null
-                                              ? null
-                                              : () => widget.engine!.pause(
-                                                  quest.id,
-                                                ),
-                                          onStop: widget.engine == null
-                                              ? null
-                                              : () => widget.engine!.stop(
-                                                  quest.id,
-                                                ),
-                                        ),
-                                        onAction: () => QuestDetailModal.show(
-                                          context,
-                                          quest,
-                                          engine: widget.engine,
-                                          runStatus: widget.engine
-                                              ?.getRun(quest.id)
-                                              ?.status,
-                                          onStartOrResume: widget.engine == null
-                                              ? null
-                                              : () {
-                                                  final status = widget.engine!
-                                                      .getRun(quest.id)
-                                                      ?.status;
-                                                  if (status ==
-                                                      QuestRunStatus.paused) {
-                                                    widget.engine!.resume(
-                                                      quest.id,
-                                                    );
-                                                  } else {
-                                                    widget.engine!.start(
-                                                      quest.id,
-                                                    );
-                                                  }
-                                                },
-                                          onPause: widget.engine == null
-                                              ? null
-                                              : () => widget.engine!.pause(
-                                                  quest.id,
-                                                ),
-                                          onStop: widget.engine == null
-                                              ? null
-                                              : () => widget.engine!.stop(
-                                                  quest.id,
-                                                ),
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                );
-                              }
-
-                              return Column(
-                                children: processed.map((quest) {
-                                  return Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: spacing,
-                                    ),
-                                    child: QuestCard(
-                                      quest: quest,
-                                      onTap: () => QuestDetailModal.show(
-                                        context,
-                                        quest,
-                                        engine: widget.engine,
-                                        runStatus: widget.engine
-                                            ?.getRun(quest.id)
-                                            ?.status,
-                                        onStartOrResume: widget.engine == null
-                                            ? null
-                                            : () {
-                                                final status = widget.engine!
-                                                    .getRun(quest.id)
-                                                    ?.status;
-                                                if (status ==
-                                                    QuestRunStatus.paused) {
-                                                  widget.engine!.resume(
-                                                    quest.id,
-                                                  );
-                                                } else {
-                                                  widget.engine!.start(
-                                                    quest.id,
-                                                  );
-                                                }
-                                              },
-                                        onPause: widget.engine == null
-                                            ? null
-                                            : () => widget.engine!.pause(
-                                                quest.id,
-                                              ),
-                                        onStop: widget.engine == null
-                                            ? null
-                                            : () =>
-                                                  widget.engine!.stop(quest.id),
-                                      ),
-                                      onAction: () => QuestDetailModal.show(
-                                        context,
-                                        quest,
-                                        engine: widget.engine,
-                                        runStatus: widget.engine
-                                            ?.getRun(quest.id)
-                                            ?.status,
-                                        onStartOrResume: widget.engine == null
-                                            ? null
-                                            : () {
-                                                final status = widget.engine!
-                                                    .getRun(quest.id)
-                                                    ?.status;
-                                                if (status ==
-                                                    QuestRunStatus.paused) {
-                                                  widget.engine!.resume(
-                                                    quest.id,
-                                                  );
-                                                } else {
-                                                  widget.engine!.start(
-                                                    quest.id,
-                                                  );
-                                                }
-                                              },
-                                        onPause: widget.engine == null
-                                            ? null
-                                            : () => widget.engine!.pause(
-                                                quest.id,
-                                              ),
-                                        onStop: widget.engine == null
-                                            ? null
-                                            : () =>
-                                                  widget.engine!.stop(quest.id),
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              );
-                            },
-                          ),
-
-                        const SizedBox(height: AppSpacing.xxl),
+                          QuestList(quests: processed, onOpen: _open),
                       ],
                     ),
                   ),
@@ -529,29 +237,29 @@ class _QuestsPageState extends State<QuestsPage> {
               ),
             );
 
-            if (widget.embedded) {
-              return body;
-            }
+            if (widget.embedded) return body;
 
             return Scaffold(
-              backgroundColor: AppColor.background,
               bottomNavigationBar: isDesktop
                   ? null
                   : DashboardBottomNav(
                       currentIndex: 1, // Quests is tab 1
                       onTap: (idx) => widget.onNavigate?.call(idx),
                     ),
-              body: Row(
-                children: [
-                  if (isDesktop)
-                    DashboardSidebar(
-                      accountSession: widget.accountSession ?? AccountSession(), // <-- Perbaikan di sini
-                      selectedIndex: 1, // Quests is tab 1
-                      onDestinationSelected: (idx) =>
-                          widget.onNavigate?.call(idx),
-                    ),
-                  Expanded(child: body),
-                ],
+              body: SeeleBackdrop(
+                child: Row(
+                  children: [
+                    if (isDesktop)
+                      DashboardSidebar(
+                        accountSession:
+                            widget.accountSession ?? AccountSession(),
+                        selectedIndex: 1, // Quests is tab 1
+                        onDestinationSelected: (idx) =>
+                            widget.onNavigate?.call(idx),
+                      ),
+                    Expanded(child: body),
+                  ],
+                ),
               ),
             );
           },

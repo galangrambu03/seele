@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/parsed_quest_repository.dart';
 import '../entities/quest_entity.dart';
 
-/// Status satu eksekusi quest (port dari QuestState.status di Velocity X).
 enum QuestRunStatus { queued, running, paused, done, error, skipped }
 
-/// State satu quest yang sedang/sudah dieksekusi.
+enum QuestAutomationEndReason { noQuests, activityOnly, allCompleted }
+
 class QuestRun {
   QuestRun({
     required this.questId,
@@ -77,6 +77,7 @@ class QuestEngine extends ChangeNotifier {
 
   bool _isRunning = false;
   bool _isPaused = false;
+  int _automationGeneration = 0;
 
   final Map<String, QuestRun> _runs = {};
   final Set<String> _completedIds = {};
@@ -84,6 +85,7 @@ class QuestEngine extends ChangeNotifier {
 
   Function(String message, String level)? onLog;
   Function(List<QuestEntity> quests)? onProgressUpdate;
+  Function(QuestAutomationEndReason reason)? onAutomationFinished;
 
   bool get isRunning => _isRunning;
   bool get isPaused => _isPaused;
@@ -141,6 +143,10 @@ class QuestEngine extends ChangeNotifier {
       }
       return;
     }
+    // Invalidate the current automation cycle as well as changing its UI
+    // state. Any request already in flight may finish, but it must not start
+    // another request or continue the old cycle afterwards.
+    _automationGeneration++;
     _isRunning = false;
     _isPaused = false;
     for (final run in _runs.values) {
@@ -153,10 +159,56 @@ class QuestEngine extends ChangeNotifier {
     onLog?.call('Quest Engine dihentikan.', 'error');
   }
 
-  /// Jitter ±10%, port dari jitter() di Velocity X.
   double _jitterSeconds(double base, [double pct = 0.10]) {
     final delta = base * pct;
     return base + (_rng.nextDouble() * 2 - 1) * delta;
+  }
+
+  bool _isAutomatableQuest(QuestEntity quest) {
+    final task = quest.taskType ?? '';
+    return task.contains('WATCH_VIDEO') ||
+        task.contains('STREAM') ||
+        task.contains('PLAY');
+  }
+
+  bool _isActivityQuest(QuestEntity quest) => !_isAutomatableQuest(quest);
+
+  QuestAutomationEndReason? _getEndReason(List<QuestEntity> quests) {
+    if (quests.isEmpty) return QuestAutomationEndReason.noQuests;
+    if (quests.every(
+      (quest) => quest.isCompleted || _completedIds.contains(quest.id),
+    )) {
+      return QuestAutomationEndReason.allCompleted;
+    }
+
+    final remaining = quests
+        .where((quest) =>
+            !quest.isCompleted &&
+            !_completedIds.contains(quest.id) &&
+            (quest.isCompletable || quest.isEnrolled))
+        .toList();
+    if (remaining.isEmpty) return QuestAutomationEndReason.noQuests;
+    if (remaining.every(_isActivityQuest)) {
+      return QuestAutomationEndReason.activityOnly;
+    }
+    return null;
+  }
+
+  void _finishAutomation(QuestAutomationEndReason reason) {
+    _isRunning = false;
+    _isPaused = false;
+    notifyListeners();
+    onLog?.call(
+      switch (reason) {
+        QuestAutomationEndReason.noQuests => 'Tidak ada quest tersisa.',
+        QuestAutomationEndReason.activityOnly =>
+          'Quest yang tersisa hanya Activity dan tidak bisa dijalankan Seele.',
+        QuestAutomationEndReason.allCompleted =>
+          'Semua quest berhasil diselesaikan.',
+      },
+      'info',
+    );
+    onAutomationFinished?.call(reason);
   }
 
   Future<void> start(String questId) async {
@@ -176,9 +228,9 @@ class QuestEngine extends ChangeNotifier {
 
       final task = entity.taskType ?? '';
       if (task.contains('WATCH_VIDEO')) {
-        await _runVideoGroup([entity]);
-      } else if (task.isNotEmpty && !task.contains('ACHIEVEMENT')) {
-        await _runHeartbeatGroup([entity]);
+        await _runVideoGroup([entity], _automationGeneration);
+      } else if (_isAutomatableQuest(entity)) {
+        await _runHeartbeatGroup([entity], _automationGeneration);
       } else {
         onLog?.call(
           'Quest ${entity.name} tidak bisa dijalankan otomatis (task: $task).',
@@ -196,13 +248,15 @@ class QuestEngine extends ChangeNotifier {
 
   Future<void> startAutomation() async {
     if (_isRunning) return;
+    final generation = ++_automationGeneration;
+    bool active() => _isRunning && generation == _automationGeneration;
     _isRunning = true;
     _isPaused = false;
     notifyListeners();
     onLog?.call('Memulai Quest Automation Engine...', 'ok');
 
     try {
-      while (_isRunning) {
+      while (active()) {
         if (_isPaused) {
           await Future<void>.delayed(const Duration(seconds: 1));
           continue;
@@ -210,42 +264,60 @@ class QuestEngine extends ChangeNotifier {
 
         onLog?.call('Mengambil daftar quest terbaru...', 'info');
         final entities = await repository.fetchQuests();
+        if (!active()) break;
         repository.syncUiQuestsFromEntities(entities);
         onLog?.call('Ditemukan ${entities.length} quest pada akun.', 'info');
 
         for (final quest in entities) {
+          if (!active()) break;
           if (!quest.isEnrolled && !quest.isCompleted && quest.isCompletable) {
             onLog?.call('Auto-accept quest: ${quest.name}', 'info');
-            final ok = await repository.enrollQuest(quest.id, quest.rawMetadata);
+            final ok = await repository.enrollQuest(
+              quest.id,
+              quest.rawMetadata,
+            );
+            if (!active()) break;
             if (ok) onLog?.call('Berhasil enroll: ${quest.name}', 'ok');
-            // Velocity X: random 2-5s setelah enroll
             await Future<void>.delayed(
               Duration(milliseconds: 2000 + _rng.nextInt(3000)),
             );
+            if (!active()) break;
           }
         }
 
+        if (!active()) break;
+
         final refreshed = await repository.fetchQuests();
+        if (!active()) break;
         repository.syncUiQuestsFromEntities(refreshed);
         onProgressUpdate?.call(refreshed);
 
         final actionable = refreshed
-            .where((q) =>
-                q.isEnrolled &&
-                !q.isCompleted &&
-                !_completedIds.contains(q.id))
+            .where(
+              (q) =>
+                  q.isEnrolled &&
+                  !q.isCompleted &&
+                  !_completedIds.contains(q.id) &&
+                  _isAutomatableQuest(q),
+            )
             .toList();
 
         if (actionable.isEmpty) {
+          final reason = _getEndReason(refreshed);
+          if (reason != null) {
+            _finishAutomation(reason);
+            break;
+          }
+
           onLog?.call(
-            'Tidak ada quest yang perlu dikerjakan. Menunggu scan berikutnya...',
+            'Belum ada quest yang bisa dijalankan. Menunggu scan berikutnya...',
             'info',
           );
-          // Velocity X: jitter 10% pada POLL_INTERVAL 60s
           final wait = _jitterSeconds(60);
           await Future<void>.delayed(
             Duration(milliseconds: (wait * 1000).round()),
           );
+          if (!active()) break;
           continue;
         }
 
@@ -254,8 +326,8 @@ class QuestEngine extends ChangeNotifier {
             .toList();
         final heartbeatQuests = actionable
             .where((q) =>
-                !(q.taskType ?? '').contains('WATCH_VIDEO') &&
-                !(q.taskType ?? '').contains('ACHIEVEMENT'))
+                (q.taskType ?? '').contains('STREAM') ||
+                (q.taskType ?? '').contains('PLAY'))
             .toList();
 
         onLog?.call(
@@ -264,49 +336,68 @@ class QuestEngine extends ChangeNotifier {
         );
 
         await Future.wait([
-          if (videoQuests.isNotEmpty) _runVideoGroup(videoQuests),
-          if (heartbeatQuests.isNotEmpty) _runHeartbeatGroup(heartbeatQuests),
+          if (videoQuests.isNotEmpty) _runVideoGroup(videoQuests, generation),
+          if (heartbeatQuests.isNotEmpty)
+            _runHeartbeatGroup(heartbeatQuests, generation),
         ]);
 
+        if (!active()) break;
+
+        final completionReason = _getEndReason(refreshed);
+        if (completionReason != null) {
+          _finishAutomation(completionReason);
+          break;
+        }
+
         onLog?.call('Siklus selesai. Menunggu scan berikutnya...', 'ok');
-        // Velocity X: jitter 10% pada 30s
         final wait = _jitterSeconds(30);
         await Future<void>.delayed(
           Duration(milliseconds: (wait * 1000).round()),
         );
+        if (!active()) break;
       }
     } catch (e) {
       onLog?.call('Error fatal pada QuestEngine: $e', 'error');
     } finally {
-      _isRunning = false;
-      notifyListeners();
+      if (generation == _automationGeneration) {
+        _isRunning = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<void> _runVideoGroup(List<QuestEntity> quests) async {
+  Future<void> _runVideoGroup(
+    List<QuestEntity> quests,
+    int generation,
+  ) async {
+    bool active() => _isRunning && generation == _automationGeneration;
     onLog?.call('Video Group: ${quests.length} quest', 'info');
     for (final q in quests) {
       _runs[q.id] = QuestRun.fromEntity(q);
     }
     notifyListeners();
 
-    while (_isRunning && !_isPaused) {
+    while (active() && !_isPaused) {
       var allDone = true;
       for (final quest in quests) {
+        if (!active()) return;
         final run = _runs[quest.id]!;
         if (run.completed || run.status == QuestRunStatus.paused) continue;
         allDone = false;
 
-        // Velocity X: timestamp = min(target, done + SPEED + random(-0.3, 0.8))
         final next = min(
           quest.secondsNeeded.toDouble(),
           run.secondsDone + 7.0 + (_rng.nextDouble() * 1.1 - 0.3),
         );
 
         final response = await repository.sendVideoProgress(quest.id, next);
+        if (!active()) return;
         if (response != null) {
           // Velocity X: baca progress otoritatif dari server
-          final serverProgress = _extractServerProgress(response, quest.taskType);
+          final serverProgress = _extractServerProgress(
+            response,
+            quest.taskType,
+          );
           final applied = serverProgress ?? next;
           run.advance(applied);
           onLog?.call(
@@ -332,11 +423,7 @@ class QuestEngine extends ChangeNotifier {
     }
   }
 
-  /// Port dari pembacaan body.progress[task_type].value di Velocity X.
-  double? _extractServerProgress(
-    Map<String, dynamic> body,
-    String? taskType,
-  ) {
+  double? _extractServerProgress(Map<String, dynamic> body, String? taskType) {
     if (taskType == null) return null;
     final progress = body['progress'];
     if (progress is! Map) return null;
@@ -346,52 +433,73 @@ class QuestEngine extends ChangeNotifier {
     return v is num ? v.toDouble() : null;
   }
 
-  Future<void> _runHeartbeatGroup(List<QuestEntity> quests) async {
+  Future<void> _runHeartbeatGroup(
+    List<QuestEntity> quests,
+    int generation,
+  ) async {
+    bool active() => _isRunning && generation == _automationGeneration;
     onLog?.call('Heartbeat Group: ${quests.length} quest', 'info');
 
-    await Future.wait(quests.map((quest) async {
-      final run = _runs.putIfAbsent(quest.id, () => QuestRun.fromEntity(quest));
-      final guildId = 100000000000000000 + _rng.nextInt(900000000);
-      final channelId = 100000000000000000 + _rng.nextInt(900000000);
-      final streamKey = 'guild:$guildId:$channelId:${_rng.nextInt(900000000)}';
+    // Batasi dua heartbeat quest sekaligus agar beban tidak melonjak.
+    const maxConcurrentHeartbeatQuests = 2;
+    for (var i = 0; i < quests.length; i += maxConcurrentHeartbeatQuests) {
+      if (!active()) return;
+      final batch = quests.skip(i).take(maxConcurrentHeartbeatQuests);
 
-      while (_isRunning &&
-          !_isPaused &&
-          !run.completed &&
-          run.status != QuestRunStatus.paused) {
-        try {
-          final res =
-              await repository.sendHeartbeat(quest.id, streamKey, false);
-          if (res != null) {
-            final serverProgress =
-                _extractServerProgress(res, quest.taskType);
-            final applied = serverProgress ?? min(
-              quest.secondsNeeded.toDouble(),
-              run.secondsDone + 20.0,
+      await Future.wait(
+        batch.map((quest) async {
+          if (!active()) return;
+          final run = _runs.putIfAbsent(
+            quest.id,
+            () => QuestRun.fromEntity(quest),
+          );
+          final guildId = 100000000000000000 + _rng.nextInt(900000000);
+          final channelId = 100000000000000000 + _rng.nextInt(900000000);
+          final streamKey =
+              'guild:$guildId:$channelId:${_rng.nextInt(900000000)}';
+
+          while (active() &&
+              !_isPaused &&
+              !run.completed &&
+              run.status != QuestRunStatus.paused) {
+            try {
+              final res = await repository.sendHeartbeat(
+                quest.id,
+                streamKey,
+                false,
+              );
+              if (res != null) {
+                final serverProgress = _extractServerProgress(
+                  res,
+                  quest.taskType,
+                );
+                final applied = serverProgress ??
+                    min(quest.secondsNeeded.toDouble(), run.secondsDone + 20.0);
+                run.advance(applied);
+                onLog?.call(
+                  '[Heartbeat] ${quest.name}: ${run.secondsDone.toStringAsFixed(0)} / ${quest.secondsNeeded}s',
+                  'progress',
+                );
+                repository.updateQuestProgress(quest.id, run.secondsDone);
+                notifyListeners();
+              }
+            } catch (e) {
+              onLog?.call('Heartbeat warning pada ${quest.name}: $e', 'warn');
+            }
+            final wait = _jitterSeconds(20, 0.15);
+            await Future<void>.delayed(
+              Duration(milliseconds: (wait * 1000).round()),
             );
-            run.advance(applied);
-                        onLog?.call(
-              '[Heartbeat] ${quest.name}: ${run.secondsDone.toStringAsFixed(0)} / ${quest.secondsNeeded}s',
-              'progress',
-            );
-            // Update UI setiap detik
-            repository.updateQuestProgress(quest.id, run.secondsDone);
-            notifyListeners();
           }
-        } catch (e) {
-          onLog?.call('Heartbeat warning pada ${quest.name}: $e', 'warn');
-        }
-        // Velocity X: human_sleep(HEARTBEAT_INTERVAL, pct=0.15)
-        final wait = _jitterSeconds(20, 0.15);
-        await Future<void>.delayed(
-          Duration(milliseconds: (wait * 1000).round()),
-        );
-      }
 
-      await repository.sendHeartbeat(quest.id, streamKey, true);
-      _completedIds.add(quest.id);
-      onLog?.call('Selesai heartbeat quest: ${quest.name}', 'ok');
-    }));
+          if (!active()) return;
+          await repository.sendHeartbeat(quest.id, streamKey, true);
+          if (!active()) return;
+          _completedIds.add(quest.id);
+          onLog?.call('Selesai heartbeat quest: ${quest.name}', 'ok');
+        }),
+      );
+    }
   }
 
   @override

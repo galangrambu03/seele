@@ -122,8 +122,13 @@ String? _orbLabel(Map item) {
   }
   if (amount == null) return null;
   final rtype = '${item['type'] ?? item['currency'] ?? ''}'.toUpperCase();
-  final isOrb = ['ORB', 'DISCORD_PRODUCT', 'CREDIT', 'COIN', 'TOKEN']
-      .any((x) => rtype.contains(x));
+  final isOrb = [
+    'ORB',
+    'DISCORD_PRODUCT',
+    'CREDIT',
+    'COIN',
+    'TOKEN',
+  ].any((x) => rtype.contains(x));
   if (isOrb || amount >= 100) {
     return '${amount.toInt()} Discord Orbs';
   }
@@ -165,12 +170,14 @@ String? _walkForReward(dynamic obj, {int depth = 0, bool skipApp = true}) {
 
 String getQuestReward(Map<String, dynamic> quest) {
   final cfgRaw = quest['config'];
-  final cfg =
-      cfgRaw is Map ? Map<String, dynamic>.from(cfgRaw) : <String, dynamic>{};
+  final cfg = cfgRaw is Map
+      ? Map<String, dynamic>.from(cfgRaw)
+      : <String, dynamic>{};
 
   final rcRaw = cfg['rewards_config'];
-  final rc =
-      rcRaw is Map ? Map<String, dynamic>.from(rcRaw) : <String, dynamic>{};
+  final rc = rcRaw is Map
+      ? Map<String, dynamic>.from(rcRaw)
+      : <String, dynamic>{};
 
   final rewardsRaw = rc['rewards'];
   if (rewardsRaw is List && rewardsRaw.isNotEmpty) {
@@ -191,7 +198,7 @@ String getQuestReward(Map<String, dynamic> quest) {
     'reward_items',
     'rewards',
     'prize',
-    'prizes'
+    'prizes',
   ]) {
     final items = cfg[key];
     if (items is! List || items.isEmpty) continue;
@@ -210,7 +217,7 @@ String getQuestReward(Map<String, dynamic> quest) {
         'item_name',
         'itemName',
         'displayName',
-        'display_name'
+        'display_name',
       ]) {
         final v = item[f];
         if (v is String && v.trim().isNotEmpty) return v.trim();

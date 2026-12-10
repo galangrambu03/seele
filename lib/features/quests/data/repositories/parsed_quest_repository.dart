@@ -20,7 +20,7 @@ class ParsedQuestRepository extends QuestRepository {
   final AccountSession accountSession;
   final Random _rng = Random();
 
-    List<Quest> _quests = const [];
+  List<Quest> _quests = const [];
   String _dataSourceLabel = 'Discord Live';
   int _buildNumber = BuildNumberFetcher.fallback;
 
@@ -30,10 +30,8 @@ class ParsedQuestRepository extends QuestRepository {
     _buildNumber = await BuildNumberFetcher.fetchLatest(client: client);
   }
 
-  ParsedQuestRepository({
-    http.Client? client,
-    required this.accountSession,
-  }) : client = client ?? http.Client();
+  ParsedQuestRepository({http.Client? client, required this.accountSession})
+    : client = client ?? http.Client();
 
   /// Mode offline: memuat data dari fixture JSON lokal (dipakai DashboardPage).
   factory ParsedQuestRepository.fromRawData(dynamic rawData) {
@@ -107,9 +105,7 @@ class ParsedQuestRepository extends QuestRepository {
     if (_rng.nextDouble() < 0.05) {
       base += 1.0 + _rng.nextDouble() * 1.5;
     }
-    await Future<void>.delayed(
-      Duration(milliseconds: (base * 1000).round()),
-    );
+    await Future<void>.delayed(Duration(milliseconds: (base * 1000).round()));
   }
 
   // Port dari _wait_for_rate_limit() di Velocity X.
@@ -124,9 +120,7 @@ class ParsedQuestRepository extends QuestRepository {
       // biarkan default
     }
     final wait = retryAfter + (1.0 + _rng.nextDouble() * 2.0);
-    await Future<void>.delayed(
-      Duration(milliseconds: (wait * 1000).round()),
-    );
+    await Future<void>.delayed(Duration(milliseconds: (wait * 1000).round()));
   }
 
   String _getSuperProperties() {
@@ -206,14 +200,15 @@ class ParsedQuestRepository extends QuestRepository {
       throw Exception('Gagal mengambil data quest live: $e');
     }
   }
-    /// Hanya menarik quest dari Discord dan memperbarui UI.
+
+  /// Hanya menarik quest dari Discord dan memperbarui UI.
   /// Tidak melakukan enroll dan tidak menjalankan video/heartbeat.
   Future<void> fetchAndSyncOnly() async {
     final entities = await fetchQuests();
     syncUiQuestsFromEntities(entities);
   }
 
-    /// Mengosongkan daftar quest saat pengguna logout/disconnect.
+  /// Mengosongkan daftar quest saat pengguna logout/disconnect.
   void clearQuests() {
     _setQuests([]);
     _dataSourceLabel = 'Discord Live';
@@ -276,9 +271,7 @@ class ParsedQuestRepository extends QuestRepository {
     try {
       await _delay();
       final response = await client.post(
-        Uri.parse(
-          'https://discord.com/api/v9/quests/$questId/video-progress',
-        ),
+        Uri.parse('https://discord.com/api/v9/quests/$questId/video-progress'),
         headers: _getHeaders(),
         body: jsonEncode({'timestamp': timestamp}),
       );
@@ -320,16 +313,16 @@ class ParsedQuestRepository extends QuestRepository {
   }
 
   /// Sinkronisasi daftar `Quest` (dipakai UI) dari hasil fetch terakhir.
-    /// Sinkronisasi daftar `Quest` (dipakai UI) dari hasil fetch terakhir.
+  /// Sinkronisasi daftar `Quest` (dipakai UI) dari hasil fetch terakhir.
   /// Menyaring quest yang sudah selesai agar UI hanya menampilkan
   /// pekerjaan yang belum kelar, dan mengurutkan yang bisa dikerjakan di atas.
-    /// Sinkronisasi daftar `Quest` (dipakai UI) dari hasil fetch terakhir.
+  /// Sinkronisasi daftar `Quest` (dipakai UI) dari hasil fetch terakhir.
   /// Menyaring quest yang sudah selesai, kedaluwarsa, dan tidak bisa dikerjakan.
   void syncUiQuestsFromEntities(List<QuestEntity> entities) {
     // 1. Filter ketat: buang yang selesai, kedaluwarsa, dan tidak bisa dikerjakan
     final activeEntities = entities.where((e) {
       if (e.isCompleted) return false; // Sudah selesai
-      
+
       // Cek kedaluwarsa (mirip isCompletable di parser)
       if (e.expiresAt != null) {
         try {
@@ -337,7 +330,7 @@ class ParsedQuestRepository extends QuestRepository {
           if (!dt.isAfter(DateTime.now().toUtc())) return false;
         } catch (_) {}
       }
-      
+
       // Hanya tampilkan yang bisa dikerjakan atau sedang berjalan
       return e.isCompletable || e.isEnrolled;
     }).toList();
@@ -364,14 +357,16 @@ class ParsedQuestRepository extends QuestRepository {
       } else {
         status = QuestStatus.available;
       }
-      
+
       final progress = e.secondsNeeded > 0
           ? (e.secondsDone / e.secondsNeeded).clamp(0.0, 1.0)
           : 0.0;
 
       // Dummy description jika kosong agar UI tidak aneh
-      final desc = (e.rawMetadata['config']?['messages']?['questDescription'] as String?) ?? 
-                   'Complete the objective to earn rewards.';
+      final desc =
+          (e.rawMetadata['config']?['messages']?['questDescription']
+              as String?) ??
+          'Complete the objective to earn rewards.';
 
       return Quest(
         id: e.id,
@@ -390,13 +385,15 @@ class ParsedQuestRepository extends QuestRepository {
 
     _setQuests(mapped);
   }
-    /// Dipanggil oleh Engine setiap kali progres berubah agar UI ikut bergerak.
+
+  /// Dipanggil oleh Engine setiap kali progres berubah agar UI ikut bergerak.
   void updateQuestProgress(String questId, double secondsDone) {
     final index = _quests.indexWhere((q) => q.id == questId);
     if (index == -1) return; // Quest tidak ada di UI
 
     final oldQuest = _quests[index];
-    final newProgress = oldQuest.targetSeconds != null && oldQuest.targetSeconds! > 0
+    final newProgress =
+        oldQuest.targetSeconds != null && oldQuest.targetSeconds! > 0
         ? (secondsDone / oldQuest.targetSeconds!).clamp(0.0, 1.0)
         : 0.0;
 
@@ -406,8 +403,8 @@ class ParsedQuestRepository extends QuestRepository {
       title: oldQuest.title,
       description: oldQuest.description,
       category: oldQuest.category,
-      status: secondsDone >= (oldQuest.targetSeconds ?? 1) 
-          ? QuestStatus.completed 
+      status: secondsDone >= (oldQuest.targetSeconds ?? 1)
+          ? QuestStatus.completed
           : QuestStatus.inProgress,
       rewardOrbs: oldQuest.rewardOrbs,
       duration: oldQuest.duration,

@@ -14,6 +14,8 @@ dependencies:
   flutter_secure_storage: ^9.0.0
   http: ^1.4.0
   cupertino_icons: ^1.0.8
+  liquid_glass_widgets: ^1.8.0
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -26,6 +28,7 @@ flutter:
   assets:
     - assets/data/
     - assets/images/
+    - assets/guide/
   # Konfigurasi Ikon
 flutter_launcher_icons:
   android: "launcher_icon"
