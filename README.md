@@ -14,7 +14,7 @@
 ## 📸 App Preview
 
 <p align="center">
-  <img src="seele_asset/preview-1.png" width="200" alt="Seele app preview 1" />
+  <img src="seele_asset/preview-10.png" width="200" alt="Seele app preview 1" />
   &nbsp;&nbsp;&nbsp;&nbsp;
   <img src="seele_asset/preview-2.png" width="200" alt="Seele app preview 2" />
   &nbsp;&nbsp;&nbsp;&nbsp;
